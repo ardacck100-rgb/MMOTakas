@@ -6,7 +6,7 @@
  *
  * Idempotent'tir: tekrar çalıştırıldığında var olan kayıtları günceller.
  */
-import { PrismaClient, type CategoryKind, type Rarity } from '@prisma/client';
+import { PrismaClient, type CategoryKind, type ListingType, type Rarity, type User } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -281,7 +281,7 @@ async function seedDemo() {
     { username: 'AzerothGold', displayName: 'Azeroth Gold', trust: 91, rating: 5, ratingCount: 120, trades: 133, xp: 9800, verified: true },
     { username: 'yeni_oyuncu', displayName: 'Yeni Oyuncu', trust: 20, rating: 0, ratingCount: 0, trades: 0, xp: 40, verified: false },
   ];
-  const users = [];
+  const users: User[] = [];
   for (const p of people) {
     users.push(
       await prisma.user.create({
@@ -318,7 +318,8 @@ async function seedDemo() {
   const globalCats = await prisma.category.findMany({ where: { gameId: null } });
   const cat = (slug: string) => globalCats.find((c) => c.slug === slug)!;
 
-  const templates = [
+  type Tpl = { title: string; categoryId: string; itemId?: string; upgradeLevel?: number; price?: number; type: ListingType; acceptsTrade?: boolean; tradeWants?: string; quantity?: number; attributes?: Record<string, string | number | boolean> };
+  const templates: ((g: (typeof games)[number]) => Tpl)[] = [
     (g: (typeof games)[number]) => ({ title: `${g.items[0]?.name ?? 'Efsane item'} +8 temiz`, categoryId: cat('item').id, itemId: g.items[0]?.id, upgradeLevel: 8, price: 1250, type: 'SELL' as const, acceptsTrade: true, tradeWants: 'Aynı seviye zırh seti olur' }),
     (g: (typeof games)[number]) => ({ title: `100M ${g.currencyName?.split(' ')[0] ?? 'Gold'} hızlı teslim`, categoryId: cat('oyun-parasi').id, price: 340, type: 'SELL' as const, quantity: 100_000_000, attributes: { deliveryMethod: 'Yüz yüze (oyun içi)' } }),
     (g: (typeof games)[number]) => ({ title: `${g.shortName} 83 lvl full set hesap`, categoryId: cat('hesap').id, price: 4800, type: 'SELL' as const, attributes: { charLevel: 83, charClass: 'Warrior', mailChangeable: true, originalOwner: true } }),

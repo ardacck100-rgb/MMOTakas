@@ -32,6 +32,7 @@ export interface SearchQuery {
   gameSlug?: string;
   serverId?: string;
   categoryId?: string;
+  categorySlug?: string;
   itemId?: string;
   sellerId?: string;
   type?: ListingType;
@@ -252,6 +253,7 @@ export async function searchListings(query: SearchQuery, viewerId?: string) {
     ...(query.gameSlug ? { game: { slug: query.gameSlug } } : {}),
     ...(query.serverId ? { serverId: query.serverId } : {}),
     ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+    ...(query.categorySlug ? { category: { slug: query.categorySlug } } : {}),
     ...(query.itemId ? { itemId: query.itemId } : {}),
     ...(query.sellerId ? { sellerId: query.sellerId } : {}),
     ...(query.type ? { type: query.type } : {}),

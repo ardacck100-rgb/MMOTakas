@@ -8,7 +8,9 @@ COPY prisma ./prisma
 RUN npx prisma generate
 COPY tsconfig*.json ./
 COPY src ./src
-RUN npm run build && npm prune --omit=dev && npx prisma generate
+RUN npm run build \
+  && npx tsc prisma/seed.ts --outDir dist-seed --module NodeNext --moduleResolution NodeNext --target ES2022 --esModuleInterop --skipLibCheck \
+  && npm prune --omit=dev && npx prisma generate
 
 # ── Runtime ──
 FROM node:22-bookworm-slim
@@ -18,6 +20,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl tini &&
 ENV NODE_ENV=production
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
+COPY --from=build --chown=node:node /app/dist-seed ./dist-seed
 COPY --from=build --chown=node:node /app/prisma ./prisma
 COPY --chown=node:node package.json ./
 USER node

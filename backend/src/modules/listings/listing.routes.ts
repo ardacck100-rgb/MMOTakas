@@ -45,6 +45,7 @@ export const searchSchema = z.object({
   gameSlug: z.string().max(80).optional(),
   serverId: zId.optional(),
   categoryId: zId.optional(),
+  categorySlug: z.string().max(80).optional(),
   itemId: zId.optional(),
   sellerId: zId.optional(),
   type: z.enum(['SELL', 'BUY', 'TRADE']).optional(),
