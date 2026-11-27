@@ -1,0 +1,662 @@
+// MMOTakas veri modeli
+// Oyun / sunucu / kategori / item katalogu tamamen veritabanı güdümlüdür:
+// yeni oyun eklemek kod değişikliği gerektirmez, admin panelinden yönetilir.
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────── Kullanıcı & Kimlik ───────────────────────────
+
+enum Role {
+  USER
+  MODERATOR
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
+model User {
+  id               String     @id @default(cuid())
+  username         String     @unique
+  usernameLower    String     @unique
+  email            String     @unique
+  phone            String?    @unique
+  passwordHash     String
+  displayName      String
+  avatarUrl        String?
+  bio              String?
+  role             Role       @default(USER)
+  status           UserStatus @default(ACTIVE)
+  emailVerifiedAt  DateTime?
+  phoneVerifiedAt  DateTime?
+  isVerified       Boolean    @default(false) // "Onaylı Üye" (admin onayı / KYC)
+  xp               Int        @default(0)
+  level            Int        @default(1)
+  trustScore       Int        @default(10) // 0-100
+  ratingAvg        Float      @default(0)
+  ratingCount      Int        @default(0)
+  completedTrades  Int        @default(0)
+  scamReportCount  Int        @default(0) // onaylanmış dolandırıcılık bildirimleri
+  failedLogins     Int        @default(0)
+  lockedUntil      DateTime?
+  lastSeenAt       DateTime?
+  locale           String     @default("tr")
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  sessions          Session[]
+  verificationCodes VerificationCode[]
+  listings          Listing[]
+  offersSent        TradeOffer[]       @relation("OfferFrom")
+  offersReceived    TradeOffer[]       @relation("OfferTo")
+  tradesA           Trade[]            @relation("TradePartyA")
+  tradesB           Trade[]            @relation("TradePartyB")
+  reviewsWritten    Review[]           @relation("ReviewAuthor")
+  reviewsReceived   Review[]           @relation("ReviewTarget")
+  reportsFiled      Report[]           @relation("ReportReporter")
+  reportsAgainst    Report[]           @relation("ReportTarget")
+  reportsResolved   Report[]           @relation("ReportResolver")
+  bans              Ban[]              @relation("BanUser")
+  bansIssued        Ban[]              @relation("BanIssuer")
+  participations    ConversationParticipant[]
+  messages          Message[]
+  favorites         Favorite[]
+  following         UserFollow[]       @relation("Follower")
+  followers         UserFollow[]       @relation("Following")
+  gameFollows       GameFollow[]
+  notifications     Notification[]
+  deviceTokens      DeviceToken[]
+  badges            UserBadge[]
+  auditLogs         AuditLog[]
+
+  @@index([status])
+  @@index([trustScore])
+}
+
+model Session {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  family     String // refresh token rotasyonu; yeniden kullanım tespitinde tüm aile iptal edilir
+  userAgent  String?
+  ip         String?
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy String?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@index([family])
+}
+
+enum VerificationType {
+  EMAIL
+  PHONE
+  PASSWORD_RESET
+}
+
+model VerificationCode {
+  id         String           @id @default(cuid())
+  userId     String
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       VerificationType
+  target     String // e-posta veya telefon
+  codeHash   String
+  attempts   Int              @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@index([userId, type])
+}
+
+// ─────────────────────────── Oyun Katalogu ───────────────────────────
+
+model Game {
+  id            String       @id @default(cuid())
+  slug          String       @unique
+  name          String
+  shortName     String?
+  description   String?
+  iconUrl       String?
+  coverUrl      String?
+  color         String       @default("#7C4DFF") // tema rengi (kart vurguları)
+  currencyName  String? // oyun içi para adı: "Gold", "Yang", "Coins"…
+  isActive      Boolean      @default(true)
+  sortOrder     Int          @default(0)
+  followerCount Int          @default(0)
+  listingCount  Int          @default(0)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  servers    Server[]
+  categories Category[]
+  items      Item[]
+  listings   Listing[]
+  followers  GameFollow[]
+
+  @@index([isActive, sortOrder])
+}
+
+model Server {
+  id        String    @id @default(cuid())
+  gameId    String
+  game      Game      @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  name      String
+  slug      String
+  region    String?
+  isActive  Boolean   @default(true)
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+  listings  Listing[]
+
+  @@unique([gameId, slug])
+}
+
+enum CategoryKind {
+  ITEM
+  CURRENCY
+  ACCOUNT
+  SERVICE
+  OTHER
+}
+
+/// Kategoriler oyuna özel olabilir (gameId) veya tüm oyunlarda geçerli (gameId = null).
+/// `fields` dinamik ilan alanlarını tanımlar, ör:
+/// [{ "key": "class", "label": "Karakter Sınıfı", "type": "select", "options": ["Warrior","Rogue"], "required": true }]
+model Category {
+  id        String       @id @default(cuid())
+  gameId    String?
+  game      Game?        @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  name      String
+  slug      String
+  kind      CategoryKind @default(ITEM)
+  icon      String? // MaterialCommunityIcons adı
+  fields    Json         @default("[]")
+  hasUpgrade Boolean     @default(false) // "+7", "+9" gibi upgrade seviyesi var mı
+  isActive  Boolean      @default(true)
+  sortOrder Int          @default(0)
+  createdAt DateTime     @default(now())
+  items     Item[]
+  listings  Listing[]
+
+  @@unique([gameId, slug])
+}
+
+enum Rarity {
+  COMMON
+  UNCOMMON
+  RARE
+  EPIC
+  LEGENDARY
+  MYTHIC
+}
+
+model Item {
+  id         String    @id @default(cuid())
+  gameId     String
+  game       Game      @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  name       String
+  slug       String
+  iconUrl    String?
+  rarity     Rarity    @default(COMMON)
+  maxUpgrade Int?
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  listings   Listing[]
+
+  @@unique([gameId, slug])
+  @@index([name])
+}
+
+// ─────────────────────────── İlanlar ───────────────────────────
+
+enum ListingType {
+  SELL // Satılık
+  BUY // Aranan
+  TRADE // Sadece takas
+}
+
+enum ListingStatus {
+  PENDING_REVIEW
+  ACTIVE
+  RESERVED
+  SOLD
+  EXPIRED
+  REMOVED
+}
+
+model Listing {
+  id            String        @id @default(cuid())
+  sellerId      String
+  seller        User          @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  gameId        String
+  game          Game          @relation(fields: [gameId], references: [id])
+  serverId      String?
+  server        Server?       @relation(fields: [serverId], references: [id], onDelete: SetNull)
+  categoryId    String?
+  category      Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  itemId        String?
+  item          Item?         @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  type          ListingType   @default(SELL)
+  status        ListingStatus @default(ACTIVE)
+  title         String
+  description   String        @default("")
+  upgradeLevel  Int?
+  quantity      Int           @default(1)
+  price         Decimal?      @db.Decimal(14, 2)
+  currency      String        @default("TRY")
+  acceptsTrade  Boolean       @default(false)
+  tradeWants    String? // takasta ne istendiği
+  attributes    Json          @default("{}") // kategori.fields tanımına göre doğrulanır
+  viewCount     Int           @default(0)
+  favoriteCount Int           @default(0)
+  isFeatured    Boolean       @default(false)
+  bumpedAt      DateTime      @default(now())
+  expiresAt     DateTime?
+  removedReason String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  media         ListingMedia[]
+  priceHistory  PriceHistory[]
+  favorites     Favorite[]
+  offers        TradeOffer[]
+  offerItems    TradeOfferItem[]
+  conversations Conversation[]
+  reports       Report[]
+  trades        Trade[]
+
+  @@index([status, bumpedAt])
+  @@index([gameId, status])
+  @@index([serverId])
+  @@index([sellerId])
+  @@index([type])
+  @@index([price])
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+
+model ListingMedia {
+  id        String    @id @default(cuid())
+  listingId String
+  listing   Listing   @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  type      MediaType @default(IMAGE)
+  url       String
+  thumbUrl  String?
+  width     Int?
+  height    Int?
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+
+  @@index([listingId])
+}
+
+model PriceHistory {
+  id        String   @id @default(cuid())
+  listingId String
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  price     Decimal  @db.Decimal(14, 2)
+  createdAt DateTime @default(now())
+
+  @@index([listingId, createdAt])
+}
+
+// ─────────────────────────── Takas ───────────────────────────
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  EXPIRED
+  COUNTERED
+}
+
+model TradeOffer {
+  id            String           @id @default(cuid())
+  listingId     String?
+  listing       Listing?         @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  fromUserId    String
+  fromUser      User             @relation("OfferFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUserId      String
+  toUser        User             @relation("OfferTo", fields: [toUserId], references: [id], onDelete: Cascade)
+  message       String?
+  status        OfferStatus      @default(PENDING)
+  expiresAt     DateTime
+  parentOfferId String?
+  parentOffer   TradeOffer?      @relation("CounterOffer", fields: [parentOfferId], references: [id])
+  counters      TradeOffer[]     @relation("CounterOffer")
+  respondedAt   DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  items         TradeOfferItem[]
+  trade         Trade?
+
+  @@index([fromUserId, status])
+  @@index([toUserId, status])
+  @@index([status, expiresAt])
+}
+
+enum OfferSide {
+  GIVE // teklifi yapanın vereceği
+  WANT // teklifi yapanın karşı taraftan istediği
+}
+
+model TradeOfferItem {
+  id          String    @id @default(cuid())
+  offerId     String
+  offer       TradeOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  side        OfferSide
+  listingId   String?
+  listing     Listing?  @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  description String
+  quantity    Int       @default(1)
+  amount      Decimal?  @db.Decimal(14, 2) // nakit/oyun parası
+}
+
+enum TradeStatus {
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  DISPUTED
+}
+
+enum EscrowStatus {
+  NONE
+  HELD
+  RELEASED
+  REFUNDED
+}
+
+model Trade {
+  id               String       @id @default(cuid())
+  offerId          String       @unique
+  offer            TradeOffer   @relation(fields: [offerId], references: [id])
+  listingId        String?
+  listing          Listing?     @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  partyAId         String // teklifi yapan
+  partyA           User         @relation("TradePartyA", fields: [partyAId], references: [id])
+  partyBId         String // teklifi kabul eden
+  partyB           User         @relation("TradePartyB", fields: [partyBId], references: [id])
+  status           TradeStatus  @default(IN_PROGRESS)
+  partyAConfirmed  Boolean      @default(false)
+  partyBConfirmed  Boolean      @default(false)
+  escrowStatus     EscrowStatus @default(NONE) // gelecekteki emanet sistemi için hazır
+  conversationId   String?
+  cancelReason     String?
+  completedAt      DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  reviews          Review[]
+  reports          Report[]
+
+  @@index([partyAId, status])
+  @@index([partyBId, status])
+  @@index([completedAt])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  tradeId   String
+  trade     Trade    @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation("ReviewAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  targetId  String
+  target    User     @relation("ReviewTarget", fields: [targetId], references: [id], onDelete: Cascade)
+  rating    Int // 1-5
+  comment   String?
+  createdAt DateTime @default(now())
+
+  @@unique([tradeId, authorId])
+  @@index([targetId, createdAt])
+}
+
+// ─────────────────────────── Moderasyon ───────────────────────────
+
+enum ReportType {
+  SCAM
+  SPAM
+  FAKE_LISTING
+  ABUSE
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWING
+  RESOLVED
+  REJECTED
+}
+
+model Report {
+  id           String       @id @default(cuid())
+  reporterId   String
+  reporter     User         @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetUserId String?
+  targetUser   User?        @relation("ReportTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+  listingId    String?
+  listing      Listing?     @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  tradeId      String?
+  trade        Trade?       @relation(fields: [tradeId], references: [id], onDelete: SetNull)
+  messageId    String?
+  type         ReportType
+  reason       String
+  evidence     String[]     @default([])
+  status       ReportStatus @default(OPEN)
+  resolvedById String?
+  resolvedBy   User?        @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolution   String?
+  createdAt    DateTime     @default(now())
+  resolvedAt   DateTime?
+
+  @@index([status, type])
+  @@index([targetUserId])
+}
+
+model Ban {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation("BanUser", fields: [userId], references: [id], onDelete: Cascade)
+  issuedById String?
+  issuedBy   User?     @relation("BanIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+  reason     String
+  expiresAt  DateTime? // null = kalıcı
+  liftedAt   DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  targetType String?
+  targetId   String?
+  meta       Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId])
+}
+
+// ─────────────────────────── Sohbet ───────────────────────────
+
+enum ConversationType {
+  DIRECT // özel mesaj (isteğe bağlı bir ilana bağlı)
+  LISTING_PUBLIC // ilanın herkese açık sohbet odası
+}
+
+model Conversation {
+  id            String           @id @default(cuid())
+  type          ConversationType
+  listingId     String?
+  listing       Listing?         @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  directKey     String?          @unique // DIRECT için "userA:userB[:listing]" — tekrar oluşturmayı engeller
+  lastMessageAt DateTime         @default(now())
+  createdAt     DateTime         @default(now())
+  participants  ConversationParticipant[]
+  messages      Message[]
+
+  @@index([listingId, type])
+  @@index([lastMessageAt])
+}
+
+model ConversationParticipant {
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastReadAt     DateTime?
+  muted          Boolean      @default(false)
+  joinedAt       DateTime     @default(now())
+
+  @@id([conversationId, userId])
+  @@index([userId])
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  FILE
+  SYSTEM
+  OFFER
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String?
+  sender         User?        @relation(fields: [senderId], references: [id], onDelete: SetNull)
+  type           MessageType  @default(TEXT)
+  body           String       @default("")
+  attachmentUrl  String?
+  attachmentName String?
+  attachmentSize Int?
+  attachmentMime String?
+  meta           Json?
+  deletedAt      DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+// ─────────────────────────── Sosyal ───────────────────────────
+
+model Favorite {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listingId String
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, listingId])
+  @@index([listingId])
+}
+
+model UserFollow {
+  followerId  String
+  follower    User     @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  followingId String
+  following   User     @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@id([followerId, followingId])
+  @@index([followingId])
+}
+
+model GameFollow {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gameId    String
+  game      Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, gameId])
+  @@index([gameId])
+}
+
+// ─────────────────────────── Bildirim & Rozet ───────────────────────────
+
+enum NotificationType {
+  NEW_OFFER
+  OFFER_UPDATE
+  MESSAGE
+  PRICE_CHANGE
+  LISTING_COMMENT
+  TRADE_UPDATE
+  TRADE_COMPLETED
+  REVIEW
+  BADGE
+  SYSTEM
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  body      String
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, readAt, createdAt])
+}
+
+model DeviceToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  platform  String   @default("android")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Badge {
+  id          String      @id @default(cuid())
+  code        String      @unique
+  name        String
+  description String
+  icon        String      @default("shield-star") // MaterialCommunityIcons
+  color       String      @default("#FFC107")
+  isAuto      Boolean     @default(false) // sistem tarafından otomatik verilenler (başarımlar)
+  sortOrder   Int         @default(0)
+  createdAt   DateTime    @default(now())
+  users       UserBadge[]
+}
+
+model UserBadge {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badgeId   String
+  badge     Badge    @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+  awardedAt DateTime @default(now())
+
+  @@id([userId, badgeId])
+}
