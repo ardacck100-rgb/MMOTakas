@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<title>Drop Paylaşım Zarı</title>
+<style>
+/* =========================================================
+   1. TEMA DEĞİŞKENLERİ
+   ========================================================= */
+:root {
+  --bg-1: #05070f;
+  --bg-2: #0b1430;
+  --panel: rgba(18, 26, 52, 0.85);
+  --border: rgba(212, 175, 55, 0.35);
+  --gold: #d4af37;
+  --gold-light: #f3d77a;
+  --text: #ece6d6;
+  --muted: #9aa3bd;
+  --die-size: 110px;
+  --radius: 14px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: radial-gradient(ellipse at top, var(--bg-2), var(--bg-1) 70%) fixed;
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* =========================================================
+   2. SAYFA DÜZENİ
+   ========================================================= */
+.app {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+h1 {
+  margin: 4px 0 0;
+  text-align: center;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.7rem;
+  letter-spacing: 0.04em;
+  color: var(--gold-light);
+  text-shadow: 0 0 18px rgba(212, 175, 55, 0.45);
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+input[type="text"] {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 14px;
+  font-size: 1.1rem;
+  color: var(--text);
+  background: rgba(5, 8, 20, 0.8);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  outline: none;
+}
+input[type="text"]:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.2); }
+
+.btn {
+  width: 100%;
+  min-height: 60px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #1a1203;
+  background: linear-gradient(180deg, var(--gold-light), var(--gold) 60%, #a8841f);
+  border: none;
+  border-radius: 12px;
+  box-shadow: 0 4px 0 #6e5413, 0 8px 18px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #6e5413, 0 4px 10px rgba(0, 0, 0, 0.5); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+
+/* =========================================================
+   3. ZAR SAHNESİ (3D)
+   ========================================================= */
+.scene {
+  position: relative;
+  height: 260px;
+  perspective: 900px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background:
+    radial-gradient(ellipse at 50% 85%, rgba(212, 175, 55, 0.12), transparent 60%),
+    linear-gradient(180deg, #0a1128, #060a18);
+  border: 1px solid var(--border);
+}
+
+/* Zeminin hafif zemin çizgisi */
+.scene::after {
+  content: "";
+  position: absolute;
+  left: 10%; right: 10%; bottom: 46px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(212, 175, 55, 0.3), transparent);
+}
+
+/* Zarın yere düşen gölgesi */
+.shadow {
+  position: absolute;
+  left: 50%; bottom: 30px;
+  width: calc(var(--die-size) * 1.1);
+  height: 22px;
+  margin-left: calc(var(--die-size) * -0.55);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.7), transparent 70%);
+}
+
+/* Fırlatma hareketi (konum) bu kapta, dönüş .cube içinde */
+.die-wrap {
+  position: absolute;
+  left: 50%; bottom: 52px;
+  width: var(--die-size);
+  height: var(--die-size);
+  margin-left: calc(var(--die-size) / -2);
+  transform-style: preserve-3d;
+}
+
+.cube {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  padding: 14%;
+  background: radial-gradient(circle at 30% 30%, #fffdf5, #e9e1cc 75%);
+  border: 2px solid #c9bb94;
+  border-radius: 16%;
+  box-shadow: inset 0 0 14px rgba(120, 95, 40, 0.35);
+  backface-visibility: hidden;
+}
+
+/* Yüzlerin küp üzerindeki yerleşimi (karşılıklı yüzler toplamı 7) */
+.face-1 { transform: rotateY(0deg)   translateZ(calc(var(--die-size) / 2)); }
+.face-6 { transform: rotateY(180deg) translateZ(calc(var(--die-size) / 2)); }
+.face-3 { transform: rotateY(90deg)  translateZ(calc(var(--die-size) / 2)); }
+.face-4 { transform: rotateY(-90deg) translateZ(calc(var(--die-size) / 2)); }
+.face-2 { transform: rotateX(90deg)  translateZ(calc(var(--die-size) / 2)); }
+.face-5 { transform: rotateX(-90deg) translateZ(calc(var(--die-size) / 2)); }
+
+.pip {
+  width: 72%;
+  height: 72%;
+  margin: auto;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #3a3a3a, #000 70%);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25);
+}
+.face-1 .pip { background: radial-gradient(circle at 35% 35%, #d23b3b, #6b0b0b 70%); width: 90%; height: 90%; }
+
+/* Fırlatma animasyonu: yukarıdan gelir, yere çarpar, sekip durur */
+.die-wrap.rolling { animation: toss 1.9s cubic-bezier(.25, .6, .35, 1) both; }
+.shadow.rolling   { animation: shadow 1.9s cubic-bezier(.25, .6, .35, 1) both; }
+
+@keyframes toss {
+  0%   { transform: translate(-140px, -230px) scale(0.75); }
+  32%  { transform: translate(-20px, 0) scale(1); }
+  46%  { transform: translate(5px, -70px); }
+  60%  { transform: translate(18px, 0); }
+  70%  { transform: translate(22px, -22px); }
+  80%  { transform: translate(24px, 0); }
+  88%  { transform: translate(24px, -5px); }
+  100% { transform: translate(24px, 0); }
+}
+@keyframes shadow {
+  0%   { transform: translateX(-140px) scale(0.3); opacity: 0.2; }
+  32%  { transform: translateX(-20px) scale(1);   opacity: 1; }
+  46%  { transform: translateX(5px)   scale(0.7); opacity: 0.6; }
+  60%  { transform: translateX(18px)  scale(1);   opacity: 1; }
+  70%  { transform: translateX(22px)  scale(0.9); opacity: 0.85; }
+  80%, 100% { transform: translateX(24px) scale(1); opacity: 1; }
+}
+
+/* Dönüş: yavaşlayarak hedef yüzde durur */
+.cube.rolling { transition: transform 1.9s cubic-bezier(.15, .7, .2, 1); }
+
+/* =========================================================
+   4. SONUÇ ALANI
+   ========================================================= */
+.result {
+  text-align: center;
+  min-height: 92px;
+}
+.result .item {
+  color: var(--gold-light);
+  font-family: Georgia, serif;
+  font-size: 1.2rem;
+  min-height: 1.5em;
+}
+.result .value {
+  font-size: 3rem;
+  font-weight: 800;
+  color: var(--gold);
+  text-shadow: 0 0 16px rgba(212, 175, 55, 0.5);
+  line-height: 1.1;
+}
+.result .hint { color: var(--muted); font-size: 0.95rem; }
+
+/* =========================================================
+   5. HAREKETİ AZALT: 3D yerine düz 2D geçiş
+   ========================================================= */
+@media (prefers-reduced-motion: reduce) {
+  .die-wrap.rolling, .shadow.rolling { animation: none; }
+  .cube.rolling { transition: none; animation: fade2d 0.35s ease-out both; }
+  @keyframes fade2d {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+}
+</style>
+</head>
+<body>
+<main class="app">
+  <h1>⚔ Drop Paylaşım Zarı ⚔</h1>
+
+  <!-- Eşya adı -->
+  <section class="panel">
+    <label for="itemName">Düşen eşya (isteğe bağlı)</label>
+    <input id="itemName" type="text" placeholder="ör. +7 Kılıç" maxlength="60" autocomplete="off">
+  </section>
+
+  <!-- Zar sahnesi -->
+  <section class="scene" aria-hidden="true">
+    <div class="shadow" id="shadow"></div>
+    <div class="die-wrap" id="dieWrap">
+      <div class="cube" id="cube"></div>
+    </div>
+  </section>
+
+  <!-- Sonuç -->
+  <section class="result" aria-live="polite">
+    <div class="item" id="resultItem"></div>
+    <div class="value" id="resultValue">–</div>
+    <div class="hint" id="resultHint">Zar atmak için butona bas.</div>
+  </section>
+
+  <button class="btn" id="rollBtn" type="button">🎲 Zar At</button>
+</main>
+
+<script>
+"use strict";
+
+/* =========================================================
+   1. RUST ÇEKİRDEĞİ (WebAssembly)
+   Zar sonucu Rust'ta (zar-core/src/lib.rs) üretilir. Derlenmiş modül
+   build.sh tarafından aşağıya base64 olarak gömülür.
+   Rust'a tek rastgelelik kaynağı olarak crypto.getRandomValues verilir;
+   Math.random kullanılmaz.
+   ========================================================= */
+const WASM_BASE64 = "__WASM_BASE64__";
+
+let core = null; // { roll_die(): number, random_in_range(min, max): number }
+
+async function loadCore() {
+  const bytes = Uint8Array.from(atob(WASM_BASE64), c => c.charCodeAt(0));
+  const buf = new Uint32Array(1);
+  const imports = {
+    env: {
+      crypto_random_u32() {
+        crypto.getRandomValues(buf);
+        return buf[0];
+      },
+    },
+  };
+  const { instance } = await WebAssembly.instantiate(bytes, imports);
+  core = instance.exports;
+}
+
+/* =========================================================
+   2. ZAR YÜZLERİNİ OLUŞTURMA
+   Her yüz 3x3 ızgara; noktaların ızgaradaki konumları (0-8).
+   ========================================================= */
+const PIP_LAYOUT = {
+  1: [4],
+  2: [0, 8],
+  3: [0, 4, 8],
+  4: [0, 2, 6, 8],
+  5: [0, 2, 4, 6, 8],
+  6: [0, 2, 3, 5, 6, 8],
+};
+
+function buildDie(cubeEl) {
+  for (let n = 1; n <= 6; n++) {
+    const face = document.createElement("div");
+    face.className = "face face-" + n;
+    for (let cell = 0; cell < 9; cell++) {
+      const slot = document.createElement("div");
+      if (PIP_LAYOUT[n].includes(cell)) slot.className = "pip";
+      face.appendChild(slot);
+    }
+    cubeEl.appendChild(face);
+  }
+}
+
+/* =========================================================
+   3. YÜZ → KÜP DÖNÜŞÜ
+   Hangi değerin üstte/önde görüneceği için küpün açısı.
+   ========================================================= */
+const FACE_ROTATION = {
+  1: { x: 0,   y: 0 },
+  6: { x: 0,   y: 180 },
+  3: { x: 0,   y: -90 },
+  4: { x: 0,   y: 90 },
+  2: { x: -90, y: 0 },
+  5: { x: 90,  y: 0 },
+};
+
+// Küpün o anki toplam açısı (her atışta ileri doğru dönmeye devam etsin diye)
+const rot = { x: 0, y: 0, z: 0 };
+
+// Sabit bakış eğimi: zar düz dursa da izleyiciye 3D görünsün.
+// Dönüşlerden ÖNCE (solda) uygulandığı için hangi yüzün önde olduğunu değiştirmez.
+const TILT = { x: -18, y: 22 };
+
+/** Küpün transform değeri. Fonksiyon listesi hep aynı → CSS açıları tek tek yumuşakça geçirir. */
+function cubeTransform() {
+  return `rotateX(${TILT.x}deg) rotateY(${TILT.y}deg) ` +
+         `rotateX(${rot.x}deg) rotateY(${rot.y}deg) rotateZ(${rot.z}deg)`;
+}
+
+/** Mevcut açıdan ileriye, en az `minTurns` tam tur ekleyerek hedef açıyı bul */
+function forwardAngle(current, target, minTurns) {
+  let a = target + 360 * Math.ceil((current - target) / 360);
+  return a + 360 * minTurns;
+}
+
+/* =========================================================
+   4. ZAR ATMA
+   ========================================================= */
+const ROLL_MS = 1900;
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+const els = {
+  item: document.getElementById("itemName"),
+  cube: document.getElementById("cube"),
+  wrap: document.getElementById("dieWrap"),
+  shadow: document.getElementById("shadow"),
+  btn: document.getElementById("rollBtn"),
+  resItem: document.getElementById("resultItem"),
+  resValue: document.getElementById("resultValue"),
+  resHint: document.getElementById("resultHint"),
+};
+
+let rolling = false;
+
+/** Animasyon sınıfını sıfırlayıp yeniden başlatır */
+function restartClass(el, cls) {
+  el.classList.remove(cls);
+  void el.offsetWidth; // reflow: animasyonun baştan başlaması için
+  el.classList.add(cls);
+}
+
+function rollDie() {
+  if (rolling || !core) return;
+  rolling = true;
+  els.btn.disabled = true;
+
+  const value = core.roll_die();
+  const face = FACE_ROTATION[value];
+
+  // Dönüş sayısı da Rust çekirdeğinden (sadece görsel çeşitlilik için)
+  rot.x = forwardAngle(rot.x, face.x, core.random_in_range(2, 4));
+  rot.y = forwardAngle(rot.y, face.y, core.random_in_range(2, 4));
+  rot.z = forwardAngle(rot.z, 0, core.random_in_range(1, 2)); // 360'ın katı: sonucu değiştirmez
+
+  els.resValue.textContent = "…";
+  els.resHint.textContent = "Zar dönüyor…";
+  els.resItem.textContent = "";
+
+  restartClass(els.cube, "rolling");
+  if (!reduceMotion.matches) {
+    restartClass(els.wrap, "rolling");
+    restartClass(els.shadow, "rolling");
+  }
+  els.cube.style.transform = cubeTransform();
+
+  setTimeout(() => showResult(value), reduceMotion.matches ? 350 : ROLL_MS);
+}
+
+function showResult(value) {
+  const item = els.item.value.trim();
+  els.resItem.textContent = item ? item : "";
+  els.resValue.textContent = value;
+  els.resHint.textContent = "Tekrar atmak için butona bas.";
+  els.btn.disabled = false;
+  rolling = false;
+}
+
+/* =========================================================
+   5. BAŞLAT
+   ========================================================= */
+buildDie(els.cube);
+els.cube.style.transform = cubeTransform();
+els.btn.addEventListener("click", rollDie);
+
+// Çekirdek yüklenene kadar buton kapalı. Yüklenemezse güvensiz
+// bir yedeğe geçilmez; hata gösterilir.
+els.btn.disabled = true;
+els.resHint.textContent = "Zar hazırlanıyor…";
+loadCore()
+  .then(() => {
+    els.btn.disabled = false;
+    els.resHint.textContent = "Zar atmak için butona bas.";
+  })
+  .catch(err => {
+    console.error(err);
+    els.resHint.textContent = "Zar motoru yüklenemedi. Tarayıcın WebAssembly desteklemiyor olabilir.";
+  });
+</script>
+</body>
+</html>

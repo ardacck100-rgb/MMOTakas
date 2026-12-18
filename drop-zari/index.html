@@ -276,20 +276,29 @@ input[type="text"]:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba
 "use strict";
 
 /* =========================================================
-   1. ADİL RASTGELELİK (crypto.getRandomValues)
-   Math.random kullanılmaz. Modulo yanlılığını önlemek için
-   reddetme örneklemesi (rejection sampling) yapılır.
+   1. RUST ÇEKİRDEĞİ (WebAssembly)
+   Zar sonucu Rust'ta (zar-core/src/lib.rs) üretilir. Derlenmiş modül
+   build.sh tarafından aşağıya base64 olarak gömülür.
+   Rust'a tek rastgelelik kaynağı olarak crypto.getRandomValues verilir;
+   Math.random kullanılmaz.
    ========================================================= */
-function secureRandomInt(min, max) {
-  const range = max - min + 1;
-  const limit = Math.floor(0x100000000 / range) * range; // 2^32'nin range'e tam bölünen kısmı
+const WASM_BASE64 = "AGFzbQEAAAABFwRgAAF/YAN/f38Bf2ABfwF/YAJ/fwF/AhkBA2VudhFjcnlwdG9fcmFuZG9tX3UzMgAAAwUEAQIDAAUDAQAQBgkBfwFBgIDAAAsHJwMGbWVtb3J5AgAPcmFuZG9tX2luX3JhbmdlAAMIcm9sbF9kaWUABAp2BEcBA34CQCACIAFNDQBCgICAgBBCgICAgBAgAiABa61CAXwiA4J9IQQDQCAEEICAgIAArSIFWA0ACyABIAUgA4KnaiEBCyABCxABAX8gAUEBQQYQgYCAgAALDgAgASAAIAEQgYCAgAALDAEBfyAAEIKAgIAACw==";
+
+let core = null; // { roll_die(): number, random_in_range(min, max): number }
+
+async function loadCore() {
+  const bytes = Uint8Array.from(atob(WASM_BASE64), c => c.charCodeAt(0));
   const buf = new Uint32Array(1);
-  let x;
-  do {
-    crypto.getRandomValues(buf);
-    x = buf[0];
-  } while (x >= limit);
-  return min + (x % range);
+  const imports = {
+    env: {
+      crypto_random_u32() {
+        crypto.getRandomValues(buf);
+        return buf[0];
+      },
+    },
+  };
+  const { instance } = await WebAssembly.instantiate(bytes, imports);
+  core = instance.exports;
 }
 
 /* =========================================================
@@ -377,17 +386,17 @@ function restartClass(el, cls) {
 }
 
 function rollDie() {
-  if (rolling) return;
+  if (rolling || !core) return;
   rolling = true;
   els.btn.disabled = true;
 
-  const value = secureRandomInt(1, 6);
+  const value = core.roll_die();
   const face = FACE_ROTATION[value];
 
-  // Dönüş sayısı da adil kaynaktan (sadece görsel çeşitlilik için)
-  rot.x = forwardAngle(rot.x, face.x, secureRandomInt(2, 4));
-  rot.y = forwardAngle(rot.y, face.y, secureRandomInt(2, 4));
-  rot.z = forwardAngle(rot.z, 0, secureRandomInt(1, 2)); // 360'ın katı: sonucu değiştirmez
+  // Dönüş sayısı da Rust çekirdeğinden (sadece görsel çeşitlilik için)
+  rot.x = forwardAngle(rot.x, face.x, core.random_in_range(2, 4));
+  rot.y = forwardAngle(rot.y, face.y, core.random_in_range(2, 4));
+  rot.z = forwardAngle(rot.z, 0, core.random_in_range(1, 2)); // 360'ın katı: sonucu değiştirmez
 
   els.resValue.textContent = "…";
   els.resHint.textContent = "Zar dönüyor…";
@@ -418,6 +427,20 @@ function showResult(value) {
 buildDie(els.cube);
 els.cube.style.transform = cubeTransform();
 els.btn.addEventListener("click", rollDie);
+
+// Çekirdek yüklenene kadar buton kapalı. Yüklenemezse güvensiz
+// bir yedeğe geçilmez; hata gösterilir.
+els.btn.disabled = true;
+els.resHint.textContent = "Zar hazırlanıyor…";
+loadCore()
+  .then(() => {
+    els.btn.disabled = false;
+    els.resHint.textContent = "Zar atmak için butona bas.";
+  })
+  .catch(err => {
+    console.error(err);
+    els.resHint.textContent = "Zar motoru yüklenemedi. Tarayıcın WebAssembly desteklemiyor olabilir.";
+  });
 </script>
 </body>
 </html>
