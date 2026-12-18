@@ -1,0 +1,17 @@
+[package]
+name = "zar-core"
+version = "0.1.0"
+edition = "2024"
+description = "Drop Paylaşım Zarı: adil zar çekirdeği (WebAssembly)"
+publish = false
+
+# Harici crate yok: tüm mantık bu dosyada, tarayıcıya WebAssembly olarak gömülür.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = "z"     # en küçük boyut
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
