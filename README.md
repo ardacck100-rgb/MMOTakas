@@ -8,6 +8,7 @@ Forum mantığı yok: Discord'un anlık sohbeti, Steam Market'in item odaklılı
 | **Android uygulaması** (`mobile/`) | Expo SDK 54 · React Native 0.81 (New Architecture) · Expo Router · React Native Paper (Material 3) · Reanimated 4 · TanStack Query (offline önbellek) · Socket.IO · FlashList · expo-image |
 | **API** (`backend/`) | Node 22 · Express 5 · TypeScript · Prisma 6 · PostgreSQL 16 · Socket.IO (+ Redis adapter) · Zod · sharp |
 | **Yönetim paneli** (`admin/`) | React 18 · Vite · TanStack Query · Recharts |
+| **Drop Paylaşım Zarı** (`drop-zari/`) | Rust → WebAssembly çekirdek · tek dosyalık HTML/CSS (3D zar) · [ayrıntılar](drop-zari/README.md) |
 | **Altyapı** | Docker Compose · GitHub Actions (CI + APK derlemesi) · Nginx |
 
 ---
@@ -233,6 +234,7 @@ MMOTakas/
 ├─ backend/        Express API, Prisma şeması, seed, testler, Dockerfile
 ├─ admin/          React yönetim paneli, nginx.conf, Dockerfile
 ├─ mobile/         Expo / React Native Android uygulaması
+├─ drop-zari/      Drop Paylaşım Zarı: Rust/WebAssembly parti zarı (tek dosya)
 ├─ docker-compose.yml
 └─ .github/workflows/   ci.yml (test + build) · android-apk.yml (APK)
 ```
